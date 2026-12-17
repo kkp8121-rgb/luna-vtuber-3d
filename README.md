@@ -1,0 +1,65 @@
+# Luna (루나) — 3D VTuber Studio Showcase & Hybrid AI + Blender 5.3 Pipeline
+
+> **4-View `Hunyuan3D-2mv` (RTX 5060 Ti 8GB) + `xatlas` 4K UV + 7-View 1:1 Clay-Guided Overpainting + Blender 5.3 Cycles OptiX 4K Baking + Studio Anime NPR**
+
+![Luna V4 Master Showcase](renders/00_luna_v4_master_showcase.png)
+
+## V1 → V4 진화 과정 (2D Concept → Pure `bpy` → Studio Hybrid V4)
+
+순수 프로시저럴 Python(`bpy`) 모델링(V1~V3)의 유기적 조형·표정 한계를 넘어, 로컬 8GB GPU 환경에서 오픈소스 멀티뷰 3D 생성 모델과 Blender 5.3 OptiX 가시성 기반 4K 텍스처 베이킹을 결합해 상업용 버튜버/피규어 수준으로 끌어올린 결과물입니다.
+
+![Luna 3D Evolution V1 to V4](renders/00_luna_evolution_v1_to_v4.png)
+
+---
+
+## 주요 결과물 (Assets & Renders)
+
+| 파일 | 용량 | 설명 |
+| --- | --- | --- |
+| [`assets/luna_vtuber_v4.blend`](assets/luna_vtuber_v4.blend) | 13.75 MB | Blender 5.3 최종 씬 (4K 알베도 + 4K 시안 LED 발광 맵 내장 패킹, 구형 얼굴 노멀, Compositor Bloom, 3D 포코, 스타라이트 스테이지) |
+| [`assets/luna_vtuber_v4.glb`](assets/luna_vtuber_v4.glb) | 13.60 MB | 공용 3D 뷰어 / 웹(Three.js) / Unity / Unreal 호환 PBR glTF(GLB) |
+| [`assets/textures/luna_v4_albedo_4k.png`](assets/textures/luna_v4_albedo_4k.png) | 9.07 MB | 7-뷰 가시성 레이캐스트 + Voronoi 크레비스 인페인팅 완료 4096×4096 알베도 아틀라스 |
+| [`assets/textures/luna_v4_emissive_4k.png`](assets/textures/luna_v4_emissive_4k.png) | 0.27 MB | 4096×4096 시안 LED 발광 마스크 (고양이귀 헤드폰·이어컵 링·별 헤어핀·별 머리끈·부츠 밑창) |
+| [`renders/`](renders/) | 24.8 MB | 1600×1600 7각도 스튜디오 렌더 + 마스터 쇼케이스 + V1→V4 진화 시트 |
+
+### 클로즈업 & 턴어라운드 미리보기
+
+| Face Close-Up (4K Eyes) | Upper Broadcast (+ Poko) | Side Profile | Rear Turnaround |
+| :---: | :---: | :---: | :---: |
+| ![Face](renders/02_face_closeup.png) | ![Upper](renders/03_upper_broadcast.png) | ![Side](renders/05_side_profile.png) | ![Rear](renders/06_rear_turnaround.png) |
+
+---
+
+## 하이브리드 제작 파이프라인 (`scripts/`)
+
+실제 로컬 환경(**Windows 11 · NVIDIA GeForce RTX 5060 Ti 8GB VRAM (Blackwell sm_120) · PyTorch 2.11+cu128 · Blender 5.3.0**)에서 C++ 커스텀 확장 빌드 없이 100% Pure-Python + Blender로 재현한 워크플로입니다.
+
+1. **멀티뷰 3D 모델 벤치마크 (`scripts/run_3d_benchmark.py`, `scripts/render_mesh_benchmark.py`)**
+   - `Tencent/Hunyuan3D-2mini` (0.6B), `VAST-AI/TripoSG` (1.5B, 512³ 계층형 SDF), `Tencent/Hunyuan3D-2mv` (4-View `front/left/back/right`, `octree_resolution=440`, 60 steps) 3종을 동일 조건으로 생성·클레이 비교.
+   - 얼굴 평면·리본·후면 세일러 후드·트윈테일 분리·측면 프로필 완성도가 가장 뛰어난 **4-View `Hunyuan3D-2mv` (636,386 faces)**를 우승 메쉬로 선정.
+2. **메쉬 클린업 & 4K 연속 차트 UV (`scripts/prep_champion_xatlas.py`)**
+   - `PyMeshLab` 비다양체 정리 + Quadric Edge Collapse(`124,992` faces) + 체적 보존 Taubin 스무딩.
+   - `xatlas`로 4K 기준 8px 거터 패딩의 연속 유기적 UV 아틀라스 생성.
+3. **7-뷰 직교 클레이 가이드 & 1:1 오버페인팅 (`scripts/render_clay_guides_for_paint.py`, `scripts/prep_7views_for_bake.py`)**
+   - `front`, `back`, `left`, `right`, `front_l45`, `front_r45`, `face`(근접) 7개 직교 클레이 가이드와 정확한 투영 카메라 메타데이터(`cameras.json`) 추출.
+   - 각 클레이 실루엣 위에 1:1 정합된 플랫 셀 알베도 생성(**워핑 없이 RAW IoU 0.93~0.99, 얼굴 0.9925**).
+4. **Cycles OptiX 4K 가시성 기반 텍스처 베이킹 (`scripts/bake_4k_multiview.py`)**
+   - Cycles OptiX GPU로 32-bit float `Position`/`Normal`/`UV Mask` 맵 베이크.
+   - Blender `BVHTree.ray_cast` 가시성 체크(얼굴 `vis_step=1` 픽셀 단위) + 법선 각도 가중치(`dot^7.5`, 얼굴 32× 우선권) 블렌딩 + 시안 LED 마스크 자동 분리 + Voronoi 인접 채움으로 미채움 검은 크레비스 0% 달성.
+5. **스튜디오 NPR 셰이딩 & 패키징 (`scripts/v4_final_assemble.py`, `scripts/compose_master_showcase.py`)**
+   - 구형 얼굴 노멀 트랜스퍼(`DATA_TRANSFER`), 2톤 라벤더 셀 셰이딩, Blender 5.3 네이티브 `CompositorNodeGlare`(Bloom), 순수 3D 조형 마스코트 **포코(Poko)**, 무한 호리존 방사형 투명 스튜디오 스테이지 조립 및 `.blend`/`.glb` 일괄 내보내기.
+
+---
+
+## 디렉터리 구조
+
+```text
+luna-vtuber-3d/
+├── assets/
+│   ├── luna_vtuber_v4.blend        # Blender 5.3 packed scene
+│   ├── luna_vtuber_v4.glb          # Universal 3D viewer GLB
+│   ├── textures/                   # 4K albedo & cyan LED emissive maps
+│   └── references/                 # 2D concept turnaround & 4-view cutouts
+├── renders/                        # 1600x1600 studio renders & showcase sheets
+└── scripts/                        # End-to-end 3D AI + Blender 5.3 pipeline scripts
+```

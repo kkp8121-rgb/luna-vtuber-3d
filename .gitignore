@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.blend1
+*.tmp
+.venv*/
+weights/
+raw_meshes/
+.DS_Store
+Thumbs.db
