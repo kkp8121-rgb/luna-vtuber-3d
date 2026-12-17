@@ -7,13 +7,12 @@ import sys
 import json
 import math
 import argparse
+from pathlib import Path
 import bpy
 import bmesh
 from mathutils import Vector
 
-V4_DIR = r"C:\Users\gustj\Documents\blender-showcase\vtuber_v4"
-GUIDE_DIR = os.path.join(V4_DIR, "paint_guides")
-os.makedirs(GUIDE_DIR, exist_ok=True)
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def clear_scene():
@@ -209,18 +208,20 @@ def render_guides(obj, out_dir, res=1024):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mesh", required=True)
+    ap.add_argument("--mesh", default=str(REPO_ROOT / "work" / "champion_xatlas.obj"))
     ap.add_argument("--rot-z", type=float, default=0.0)
-    ap.add_argument("--out-blend", default=os.path.join(V4_DIR, "luna_v4_clean_uv.blend"))
-    ap.add_argument("--out-dir", default=GUIDE_DIR)
-    # Parse args after --
+    ap.add_argument("--out-blend", default=str(REPO_ROOT / "work" / "clean_uv.blend"))
+    ap.add_argument("--out-dir", default=str(REPO_ROOT / "work" / "paint_guides"))
+    ap.add_argument("--res", type=int, default=1024)
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     args = ap.parse_args(argv)
 
+    os.makedirs(os.path.dirname(os.path.abspath(args.out_blend)), exist_ok=True)
+    os.makedirs(args.out_dir, exist_ok=True)
     clear_scene()
     obj = load_clean_mesh(args.mesh, rot_z_deg=args.rot_z, target_h=1.60)
     bpy.ops.wm.save_as_mainfile(filepath=args.out_blend)
-    render_guides(obj, args.out_dir, res=1024)
+    render_guides(obj, args.out_dir, res=args.res)
     print("PREP_GUIDES_OK")
 
 

@@ -5,20 +5,19 @@ and 7 High-Res (1600x1600) Multi-Angle Studio Renders in Blender 5.3!
 import os
 import sys
 import math
+import argparse
+from pathlib import Path
 import bpy
 import bmesh
 from mathutils import Vector, Euler
 
-V4_DIR = r"C:\Users\gustj\Documents\blender-showcase\vtuber_v4"
-CLEAN_BLEND = os.path.join(V4_DIR, "luna_v4_clean_uv.blend")
-ALBEDO_4K = os.path.join(V4_DIR, "luna_v4_albedo_4k.png")
-EMISSIVE_4K = os.path.join(V4_DIR, "luna_v4_emissive_4k.png")
-POKO_TEX = os.path.join(V4_DIR, "inputs", "poko_clean.png")
-RENDER_DIR = os.path.join(V4_DIR, "final_renders")
-os.makedirs(RENDER_DIR, exist_ok=True)
-
-OUT_BLEND = os.path.join(V4_DIR, "luna_vtuber_v4.blend")
-OUT_GLB = os.path.join(V4_DIR, "luna_vtuber_v4.glb")
+REPO_ROOT = Path(__file__).resolve().parent.parent
+CLEAN_BLEND = str(REPO_ROOT / "work" / "clean_uv.blend")
+ALBEDO_4K = str(REPO_ROOT / "work" / "albedo_4k.png")
+EMISSIVE_4K = str(REPO_ROOT / "work" / "emissive_4k.png")
+RENDER_DIR = str(REPO_ROOT / "work" / "final_renders")
+OUT_BLEND = str(REPO_ROOT / "work" / "character_v4.blend")
+OUT_GLB = str(REPO_ROOT / "work" / "character_v4.glb")
 
 
 def load_base_scene():
@@ -621,10 +620,33 @@ def export_portable_assets(luna):
 
 
 def main():
+    global CLEAN_BLEND, ALBEDO_4K, EMISSIVE_4K, RENDER_DIR, OUT_BLEND, OUT_GLB
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--clean-blend", default=CLEAN_BLEND)
+    ap.add_argument("--albedo", default=ALBEDO_4K)
+    ap.add_argument("--emissive", default=EMISSIVE_4K)
+    ap.add_argument("--out-dir", default=RENDER_DIR)
+    ap.add_argument("--out-blend", default=OUT_BLEND)
+    ap.add_argument("--out-glb", default=OUT_GLB)
+    ap.add_argument("--no-poko", action="store_true", help="Omit Luna's floating Poko mascot (for other characters)")
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    args = ap.parse_args(argv)
+
+    CLEAN_BLEND = args.clean_blend
+    ALBEDO_4K = args.albedo
+    EMISSIVE_4K = args.emissive
+    RENDER_DIR = args.out_dir
+    OUT_BLEND = args.out_blend
+    OUT_GLB = args.out_glb
+    os.makedirs(RENDER_DIR, exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(OUT_BLEND)), exist_ok=True)
+    os.makedirs(os.path.dirname(os.path.abspath(OUT_GLB)), exist_ok=True)
+
     luna = load_base_scene()
     apply_spherical_face_normals(luna)
     build_luna_anime_material(luna)
-    build_3d_poko_mascot()
+    if not args.no_poko:
+        build_3d_poko_mascot()
     build_starlight_stage()
     setup_studio_lighting_and_compositor()
     render_all_studio_views(luna)

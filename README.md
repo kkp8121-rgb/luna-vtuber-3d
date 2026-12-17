@@ -51,15 +51,49 @@
 
 ---
 
+## 다른 PC / 다른 AI 에이전트 세션에서 100% 재현하기
+
+이 리포지토리는 단순 결과물 백업이 아니라 **다른 PC와 다른 에이전트 세션이 시행착오 없이 동일한 상업급 3D 품질을 재현할 수 있도록 설계된 스튜디오 플레이북 + 포터블 파이프라인**입니다.
+
+- **AI 에이전트 즉시 실행용 SOP:** [`AGENTS.md`](AGENTS.md) — 에이전트 세션에 *"이 레포의 `AGENTS.md`를 읽고 새 캐릭터를 V4 파이프라인으로 제작해"*라고 지시하면 그대로 실행 가능
+- **전체 기술 노하우 & 트러블슈팅 백과:** [`docs/PLAYBOOK.md`](docs/PLAYBOOK.md) — RTX 50-시리즈 `cu128`, `transformers==4.49.0` DINOv2 패치, Zero-C++ `Hunyuan3D-2mv`/`TripoSG` 실행, 1:1 클레이 오버페인팅, OptiX 4K 베이킹, 구형 얼굴 노멀, Blender 5.3 API 변경점 전부 수록
+- **7-뷰 1:1 오버페인팅 프롬프트 템플릿:** [`docs/PROMPTS.md`](docs/PROMPTS.md) — 그대로 복사·치환 가능한 턴어라운드 및 7-뷰 연쇄 프롬프트
+
+### 3줄 원커맨드 환경 셋업 (Windows / Linux, 8GB+ NVIDIA GPU, C++ 빌드 불필요)
+```powershell
+git clone https://github.com/kkp8121-rgb/luna-vtuber-3d.git
+cd luna-vtuber-3d
+python scripts/setup_and_patch.py
+```
+(`setup_and_patch.py`가 `.venv3d` 생성, PyTorch `cu128` + [`requirements.txt`](requirements.txt) 핀 버전 설치, `Hunyuan3D-2`/`TripoSG` 클론 및 2종 호환성 자동 패치까지 일괄 수행합니다.)
+
+---
+
 ## 디렉터리 구조
 
 ```text
 luna-vtuber-3d/
+├── AGENTS.md                       # 다른 PC/세션 에이전트용 단계별 실행 SOP & 검수 게이트
+├── requirements.txt                # 검증 완료 핀 버전(transformers 4.49 / diffusers 0.32 / hf-hub 0.36)
+├── docs/
+│   ├── PLAYBOOK.md                 # V1→V4 실전 기술 노하우·벤치마크·Blender 5.3 트러블슈팅
+│   └── PROMPTS.md                  # 4-뷰 턴어라운드 & 7-뷰 1:1 클레이 오버페인팅 프롬프트 템플릿
 ├── assets/
-│   ├── luna_vtuber_v4.blend        # Blender 5.3 packed scene
-│   ├── luna_vtuber_v4.glb          # Universal 3D viewer GLB
+│   ├── luna_vtuber_v4.blend        # Blender 5.3 packed scene (13.75 MB)
+│   ├── luna_vtuber_v4.glb          # Universal 3D viewer GLB (13.60 MB)
 │   ├── textures/                   # 4K albedo & cyan LED emissive maps
 │   └── references/                 # 2D concept turnaround & 4-view cutouts
-├── renders/                        # 1600x1600 studio renders & showcase sheets
-└── scripts/                        # End-to-end 3D AI + Blender 5.3 pipeline scripts
+├── renders/                        # 1600x1600 studio renders, Master & Evolution sheets
+└── scripts/                        # 하드코딩 경로 제거 완료 · 전 PC 호환 파이프라인 스크립트
+    ├── setup_and_patch.py          # 원커맨드 venv + cu128 + 업스트림 자동 패치
+    ├── prepare_inputs.py           # 4-뷰 RGBA 컷아웃 자동 생성
+    ├── run_3d_benchmark.py         # 4-View Hunyuan3D-2mv / 2mini / TripoSG 512^3
+    ├── render_mesh_benchmark.py    # 5각도 클레이 벤치마크 비교 시트
+    ├── prep_champion_xatlas.py     # PyMeshLab 클린업 + xatlas 4K 연속 차트 UV
+    ├── render_clay_guides_for_paint.py # 7개 직교 AO-클레이 가이드 & cameras.json
+    ├── prep_7views_for_bake.py     # 7-뷰 IoU 감사 + 24px RGB 외곽 패딩
+    ├── bake_4k_multiview.py        # Cycles OptiX + BVHTree 4K 알베도/LED 베이킹
+    ├── fix_black_crevices.py       # 0.8초 Voronoi 크레비스/거터 완전 채움
+    ├── v4_final_assemble.py        # 구형 얼굴 노멀 + 2톤 셀 NPR + Bloom + .blend/.glb
+    └── compose_master_showcase.py  # 8패널 마스터 쇼케이스 합성
 ```

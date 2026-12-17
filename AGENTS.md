@@ -1,0 +1,92 @@
+# AGENTS.md — Autonomous 3D Anime / VTuber Production SOP
+
+이 문서는 **다른 PC·다른 AI 에이전트 세션**(Antigravity, Claude Code, Codex 등)이 이 리포지토리를 클론한 뒤, **시행착오 없이 동일한 상업급 V4 3D 캐릭터 품질을 처음부터 끝까지 100% 재현**하기 위한 실행 규약(SOP)입니다.
+
+> 상세한 기술 원리·트러블슈팅은 [`docs/PLAYBOOK.md`](docs/PLAYBOOK.md), 7-뷰 오버페인팅 프롬프트 템플릿은 [`docs/PROMPTS.md`](docs/PROMPTS.md)를 반드시 함께 읽으세요.
+
+---
+
+## 절대 규칙 (Hard Rules — 시간 낭비 금지)
+
+1. **순수 `bpy` 프로시저럴 모델링으로 애니메이션 캐릭터를 만들지 마라.** (V1~V3에서 실증 완료: 유기적 머리카락·얼굴·주름·비율에서 상업 품질 도달 불가.) 반드시 **멀티뷰 3D AI 조형 + 1:1 클레이 오버페인팅 + Cycles OptiX 4K 베이킹** 하이브리드 파이프라인을 사용한다.
+2. **Visual Studio C++ / `custom_rasterizer` / `diso` / `spconv` 빌드를 시도하지 마라.** Windows 8GB GPU 환경에서 이 파이프라인은 **100% Pure-Python + Blender 5.3**만으로 완결된다.
+3. **버전 핀을 깨지 마라.** `transformers==4.49.0`, `diffusers==0.32.2`, `huggingface-hub==0.36.2` + PyTorch `cu128`을 유지한다. (`transformers>=5.0`은 DINOv2 키 이름 변경으로 `Hunyuan3D-2` 로드 즉시 크래시, `huggingface-hub 2.x`는 Windows Xet 행/메모리 누수 유발.)
+4. **7-뷰 오버페인팅은 병렬 폭주(3개 이상 동시 호출)하지 말고 1개씩 순차 생성하라.** 직전 완성 뷰를 스타일·색감 앵커로 연쇄 참조시키면 7개 시점의 색감·선화가 100% 통일되고 서버 503을 피할 수 있다.
+5. **원본 2D 원화를 광학 흐름(optical flow)으로 비선형 워핑해 3D 클레이에 억지로 맞추지 마라.** 무릎·소매 경계에 떨림이 생긴다. 반드시 Blender 클레이 가이드(`guide_*.png`) **위에 직접 1:1 오버페인팅**한다(워핑 없이 RAW IoU 0.93~0.99 달성).
+6. **매 단계 육안 검수(Visual Audit Gate)를 생략하지 마라.** 클레이 벤치마크 → 7-뷰 오버레이(`_audit_all_7_views.png`) → 4K 알베도/에미시브 아틀라스 → 최종 1600×1600 7각도 렌더를 모두 직접 확인하고 결함을 수정한다.
+
+---
+
+## 7단계 표준 실행 순서 (End-to-End Reproduction)
+
+### Step 0. 환경 부트스트랩 (1회 실행)
+요구 사항: NVIDIA GPU(8GB+ VRAM), Python 3.12, Blender 5.3+, Git.
+```powershell
+python scripts/setup_and_patch.py
+```
+이 스크립트 하나로 다음이 자동 완료된다:
+- `work/.venv3d` 생성 + PyTorch `cu128` + `requirements.txt` 핀 버전 설치
+- `work/vendor/Hunyuan3D-2`, `work/vendor/TripoSG` 클론
+- `Hunyuan3D-2` 단일 fp16 safetensors 필터 패치 (15~20GB 중복 `.ckpt` 다운로드 방지)
+- `TripoSG` `diso` 선택적 폴백 패치 (C++ 빌드 불필요)
+
+### Step 1. 4-뷰 정사영 A-Pose 입력 준비 (`work/inputs/`)
+- 새 캐릭터라면 [`docs/PROMPTS.md`](docs/PROMPTS.md) 섹션 1~2의 프롬프트로 **정면 대칭 A-Pose**, **후면 A-Pose**, **좌/우 측면 턴어라운드**를 생성한다. (루나 재현 시 `assets/references/luna_*_apose.png`를 그대로 사용 가능.)
+- `scripts/prepare_inputs.py`로 배경 제거된 1024×1024 RGBA 컷아웃 4장을 생성하고 육안 확인한다.
+- **좌/우 방향 규약 (중요!):**
+  - `left_apose.png` = 캐릭터의 **왼쪽 면** (이미지 안에서 캐릭터가 **왼쪽**을 바라봄)
+  - `right_apose.png` = 캐릭터의 **오른쪽 면** (이미지 안에서 캐릭터가 **오른쪽**을 바라봄)
+
+### Step 2. 4-뷰 `Hunyuan3D-2mv` 고해상도 3D 메쉬 생성
+```powershell
+$env:HF_HUB_DISABLE_XET="1"
+.\work\.venv3d\Scripts\python.exe scripts/run_3d_benchmark.py --only mv4 --inputs-dir assets/references --work-dir work --octree 440 --steps 60
+```
+- RTX 5060 Ti 8GB 기준 약 5.16GB VRAM, 3~4분 소요, 약 63만 페이스 메쉬(`work/raw_meshes/champion_hy2mv_4view_hi.glb`) 생성.
+- (선택) `--only all`로 `2mini`, `TripoSG 1.5B (use_flash_decoder=False)`까지 생성한 뒤 클레이 비교 시트로 우승 메쉬 선정:
+```powershell
+blender --background --python scripts/render_mesh_benchmark.py -- --mesh-dir work/raw_meshes --out-dir work/benchmark_renders
+```
+- **Visual Gate 1:** `work/benchmark_renders/bench_*.png`에서 얼굴 평면·앞머리·장식·측면 프로필·후면 의상·떠다니는 조각 유무 확인.
+
+### Step 3. `PyMeshLab` 클린업 + `xatlas` 4K 연속 차트 UV 언랩
+```powershell
+.\work\.venv3d\Scripts\python.exe scripts/prep_champion_xatlas.py --in-mesh work/raw_meshes/champion_hy2mv_4view_hi.glb --out-obj work/champion_xatlas.obj --target-faces 125000
+```
+- `meshing_repair_non_manifold_edges()` + `meshing_repair_non_manifold_vertices()` 선행 필수.
+- 4096 해상도 + 8px 패딩의 `xatlas` 연속 UV 차트 생성(Blender `smart_project`보다 얼굴/팔다리 이음새가 현저히 적음).
+
+### Step 4. 7개 직교 AO-클레이 가이드 & 카메라 투영 JSON 렌더링
+```powershell
+blender --background --python scripts/render_clay_guides_for_paint.py -- --mesh work/champion_xatlas.obj --rot-z 0 --out-blend work/clean_uv.blend --out-dir work/paint_guides
+```
+- **Visual Gate 2:** `guide_front.png`가 정면(`-Y`), `guide_face.png`가 얼굴/눈/헤어 장식을 정확히 프레임하는지 확인. 정면이 돌아가 있으면 `--rot-z`에 `90`/`180`/`-90`을 넣어 재실행.
+- **카메라 방향 주의:**
+  - `guide_left.png`(카메라 `-X`)는 캐릭터의 **오른쪽 측면**(오른쪽을 바라봄)
+  - `guide_right.png`(카메라 `+X`)는 캐릭터의 **왼쪽 측면**(왼쪽을 바라봄)
+
+### Step 5. 7-뷰 1:1 클레이 오버페인팅 + 외곽 RGB 패딩
+- [`docs/PROMPTS.md`](docs/PROMPTS.md) 템플릿을 사용해 **순차(1개씩)** 생성하고 `work/paint_raw/painted_{view}.png`(또는 `.jpg`)로 저장한다.
+  - 권장 순서: `face` → `front_l45` → `front_r45` → `back` → `front` → `left` → `right`
+- 생성 후 전처리 및 정합도 감사:
+```powershell
+.\work\.venv3d\Scripts\python.exe scripts/prep_7views_for_bake.py --guide-dir work/paint_guides --raw-paint-dir work/paint_raw --out-dir work/paint_final
+```
+- **Visual Gate 3:** `work/paint_final/_audit_all_7_views.png`와 콘솔 IoU 확인. 모든 뷰 **RAW IoU ≥ 0.90** (특히 `face ≥ 0.97`) 통과 시 다음 단계 진행. 기준 미달 뷰만 재생성.
+
+### Step 6. Cycles OptiX 4K 가시성 기반 베이킹 + 0.8초 Voronoi 크레비스 보정
+```powershell
+blender --background --python scripts/bake_4k_multiview.py -- --blend work/clean_uv.blend --cam-json work/paint_guides/cameras.json --paint-dir work/paint_final --out-albedo work/albedo_4k.png --out-emissive work/emissive_4k.png --res 4096
+.\work\.venv3d\Scripts\python.exe scripts/fix_black_crevices.py --albedo work/albedo_4k.png
+```
+- **Visual Gate 4:** `work/albedo_4k.png`와 `work/emissive_4k.png` 확인 (눈동자/얼굴 선명도, 시안 LED 마스크에 홍채가 섞이지 않았는지 확인).
+
+### Step 7. Blender 5.3 스튜디오 NPR 조립 + 7각도 1600×1600 렌더 + `.blend`/`.glb` 패키징
+```powershell
+blender --background --python scripts/v4_final_assemble.py -- --clean-blend work/clean_uv.blend --albedo work/albedo_4k.png --emissive work/emissive_4k.png --out-dir work/final_renders --out-blend work/character_v4.blend --out-glb work/character_v4.glb
+.\work\.venv3d\Scripts\python.exe scripts/compose_master_showcase.py --concept assets/references/00_luna_concept_sheet.jpg --render-dir work/final_renders --out-master work/00_master_showcase.png
+```
+- 새 캐릭터에 포코 마스코트가 불필요하면 `--no-poko` 플래그를 추가한다.
+- **Visual Gate 5 (최종 합격 기준):**
+  - 7장 렌더(`01`~`07`) 전부 육안 확인: 검은 크레비스 0%, 얼굴 계단/이중 눈동자 0%, LED Bloom 정상 발광, 바닥 수평 절단선 없음, 발바닥 `Z=0.000` 밀착.
+  - 결함 발견 시 해당 파라미터만 수술적으로 수정 후 재렌더하고 통과할 때까지 완료 선언하지 않는다.

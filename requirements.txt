@@ -1,0 +1,31 @@
+# Pinned pure-Python dependencies for RTX 50-series (Blackwell sm_120) / RTX 30-40 series (8GB+ VRAM)
+# Install PyTorch cu128 FIRST:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+#
+# CRITICAL VERSION PINS:
+# - transformers==4.49.0 : transformers 5.x renames DINOv2 attention/SwiGLU keys and breaks Hunyuan3D-2 checkpoints!
+# - diffusers==0.32.2    : verified compatible with both Hunyuan3D-2 and TripoSG pipelines
+# - huggingface-hub==0.36.2 : uses clean streaming requests backend (avoids 2.x httpx2 MemoryError & Windows hf_xet stalls)
+
+transformers==4.49.0
+diffusers==0.32.2
+huggingface-hub==0.36.2
+accelerate>=1.0.0
+peft>=0.13.0
+safetensors>=0.4.5
+einops>=0.8.0
+omegaconf>=2.3.0
+pyyaml>=6.0.1
+jaxtyping>=0.2.34
+typeguard>=4.3.0
+opencv-python-headless>=4.10.0
+pillow>=10.4.0
+scikit-image>=0.24.0
+scipy>=1.14.0
+trimesh>=4.5.0
+pygltflib>=1.16.0
+xatlas>=0.0.9
+pymeshlab>=2023.12
+rembg>=2.0.60
+onnxruntime>=1.19.0
+tqdm>=4.66.0
