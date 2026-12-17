@@ -37,7 +37,11 @@ ANIM_DIR = REPO_ROOT / "work" / "anim_v4"
 
 
 def smoothstep(edge0, edge1, x):
-    t = np.clip((x - edge0) / max(1e-6, edge1 - edge0), 0.0, 1.0)
+    """Works cleanly for BOTH ascending (edge0 < edge1) and descending (edge0 > edge1) ramps!"""
+    if edge0 <= edge1:
+        t = np.clip((x - edge0) / max(1e-6, edge1 - edge0), 0.0, 1.0)
+    else:
+        t = np.clip((edge0 - x) / max(1e-6, edge0 - edge1), 0.0, 1.0)
     return t * t * (3.0 - 2.0 * t)
 
 
@@ -167,61 +171,364 @@ def build_armature():
     return arm_obj, bone_segs
 
 
-def separate_sleeve_skirt_crease(luna):
-    """Surgically separate fused marching-cubes contact triangles along the exact measured
-    sleeve-cuff / pleated-skirt valley (Z in [0.73..0.985], Y < 0.032) and cap inner seam loops
-    with adjacent fabric UVs so raising the arms NEVER pulls the pleated mini-skirt!
+def fix_sunken_eye_sockets_3d(luna):
+    """Physically fill and smooth the 2.0-2.5cm sunken neural-SDF eye-socket concavity into a clean convex
+    Japanese anime face profile (eliminating hollow scooped-out eyes when viewed from 90-degree side profile!).
+    Because painted_face was projected orthographically along -Y, moving dented eye vertices strictly along -Y
+    preserves 100% pixel-exact front eye alignment while completely fixing the 3D side silhouette!
     """
-    z_knots = np.array([0.74, 0.78, 0.82, 0.86, 0.90, 0.94, 0.98, 1.02], dtype=np.float32)
-    x_knots = np.array([0.254, 0.244, 0.228, 0.205, 0.188, 0.184, 0.180, 0.168], dtype=np.float32)
+    bm = bmesh.new()
+    bm.from_mesh(luna.data)
+    # Weld UV-split vertices first so geometric smoothing across eye/face is 100% watertight (preserves all loop UVs!)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0001)
+    bm.verts.ensure_lookup_table()
+
+    # Smooth convex anime eye-dome target surface Y_dome(x, z):
+    # Fits brow (Z=1.415) -> convex eyelid/eye dome (Z=1.372, Y=-0.184 at X=0.045) -> cheek (Z=1.335) & temple (X=0.090)!
+    eye_verts = []
+    moved_cnt = 0
+    for v in bm.verts:
+        x, y, z = v.co.x, v.co.y, v.co.z
+        # Strictly inside front eye/upper-cheek zone (excluding side hair & deep interior!)
+        if y < -0.105 and abs(x) < 0.092 and 1.332 < z < 1.416:
+            wz = float(smoothstep(1.332, 1.352, z) * smoothstep(1.416, 1.394, z))
+            wx = float(smoothstep(0.092, 0.070, abs(x)))
+            # Keep nose tip crisp at center while still filling inner eye corner cleanly!
+            w_center = float(0.45 + 0.55 * smoothstep(0.008, 0.024, abs(x)))
+            w = wz * wx * w_center
+            if w > 0.02:
+                rad_sq = (x / 0.100) ** 2 + ((z - 1.374) / 0.135) ** 2
+                if rad_sq < 0.96:
+                    # Target smooth convex anime eye surface: -0.188 at bridge, -0.179 at eye center (X=0.045), -0.167 at outer eye!
+                    y_dome = -0.098 - 0.090 * math.sqrt(max(0.0, 1.0 - rad_sq))
+                    # Guard: ONLY include face/eye surface verts (exclude protruding bangs overhang with y < y_dome - 0.006!)
+                    if y > y_dome - 0.006:
+                        eye_verts.append((v, w))
+                    if y > y_dome:
+                        v.co.y = y + (y_dome - y) * w
+                        moved_cnt += 1
+
+    # 12 passes of localized Y-only Laplacian geometric smoothing strictly inside the eye patch (preserves front X,Z UVs 100%!)
+    for _ in range(12):
+        deltas = []
+        for v, w in eye_verts:
+            nbs = [e.other_vert(v) for e in v.link_edges]
+            if not nbs:
+                continue
+            avg_y = sum(nb.co.y for nb in nbs) / len(nbs)
+            deltas.append((v, v.co.y + (avg_y - v.co.y) * (0.58 * w)))
+        for v, ny in deltas:
+            v.co.y = ny
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(luna.data)
+    bm.free()
+    luna.data.polygons.foreach_set("use_smooth", [True] * len(luna.data.polygons))
+    print(f"EYE_SOCKETS_3D_FILLED: lifted {moved_cnt:,} dented eye verts to convex anime profile (watertight welded!)")
+
+
+def find_solid_navy_uv():
+    """Find a verified pure dark-navy jacket/skirt UV texel inside luna_v4_albedo_4k.png for clean inner cap UVs!"""
+    img = bpy.data.images.get("luna_v4_albedo_4k.png")
+    if not img:
+        return (0.5, 0.5)
+    w, h = img.size[0], img.size[1]
+    buf = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(buf)
+    rgb = buf.reshape((h, w, 4))[:, :, :3]
+    target = np.array([0.20, 0.21, 0.32], dtype=np.float32)
+    dist = np.abs(rgb - target[None, None, :]).sum(axis=2)
+    # Require a 5x5 uniform neighborhood so mipmapping never pulls a bright border pixel!
+    dist_pad = np.pad(dist, 2, mode="edge")
+    dist_max = np.maximum.reduce([
+        dist_pad[dy:dy+h, dx:dx+w]
+        for dy in range(5) for dx in range(5)
+    ])
+    iy, ix = np.unravel_index(np.argmin(dist_max), dist_max.shape)
+    uv = (float(ix + 0.5) / w, float(iy + 0.5) / h)
+    print(f"SOLID_FABRIC_CAP_UV: {uv} rgb={np.round(rgb[iy, ix], 3)}")
+    return uv
+
+
+def separate_sleeve_skirt_crease(luna):
+    """Topologically-exact Split-Arch Watertight Sleeve-Torso Separation!
+    1. Welds UV-split vertices FIRST (`remove_doubles`, preserves 100% of face-loop UVs!).
+    2. Deletes ONLY the narrow fused marching-cubes contact strip along the MRI-measured sleeve-torso valley
+       (protecting the front bomber jacket lapel/pocket at Z > 0.91, Y < -0.118).
+    3. Cleans 1-face slivers & bowtie pinches so EVERY newly opened boundary loop is a pure degree-2 simple cycle.
+    4. Splits the 2-crossing Armpit Arch loop (Z ≈ 0.995) along an arched 5-vertex armpit crease into TWO completely
+       disjoint simple loops: Pure Torso Side Wall + Pure Inner Sleeve Wall (ZERO batwing web connecting arm to torso!).
+    5. Caps EVERY loop independently with a smooth 2-ring rounded convex cap nudged into its own solid volume,
+       assigns verified solid dark-navy fabric UV, and leaves ZERO newly opened holes!
+    """
+    solid_uv = find_solid_navy_uv()
+    z_knots = np.array([0.74, 0.77, 0.80, 0.83, 0.86, 0.89, 0.92, 0.95, 0.98, 1.01], dtype=np.float32)
+    x_knots = np.array([0.250, 0.242, 0.222, 0.192, 0.172, 0.160, 0.158, 0.162, 0.162, 0.160], dtype=np.float32)
+
+    def signed_side(v):
+        return abs(v.co.x) - float(np.interp(v.co.z, z_knots, x_knots))
 
     bm = bmesh.new()
     bm.from_mesh(luna.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0001)
+    bm.edges.ensure_lookup_table()
     uv_layer = bm.loops.layers.uv.active
+    orig_b_edges = {e for e in bm.edges if e.is_boundary}
 
+    # 1. Delete exact narrow fused bridge faces along the valley curve
     bridge_faces = []
     for f in bm.faces:
         c = f.calc_center_median()
-        if c.y >= 0.032 or c.z < 0.725 or c.z > 1.015:
+        if c.y >= 0.032 or c.z < 0.735 or c.z > 0.995:
+            continue
+        if c.z > 0.910 and c.y < -0.118:
             continue
         xc = float(np.interp(c.z, z_knots, x_knots))
         xs = [abs(v.co.x) for v in f.verts]
-        if min(xs) < xc + 0.002 and max(xs) > xc - 0.002:
-            if abs(abs(c.x) - xc) < 0.020:
-                bridge_faces.append(f)
+        if min(xs) < xc + 0.002 and max(xs) > xc - 0.002 and abs(abs(c.x) - xc) < 0.015:
+            bridge_faces.append(f)
 
     n_del = len(bridge_faces)
-    if n_del > 0:
-        bmesh.ops.delete(bm, geom=bridge_faces, context="FACES")
-        bm.edges.ensure_lookup_table()
-        new_b_edges = [e for e in bm.edges if e.is_boundary and e.calc_length() < 0.05]
-        cut_edges = [
-            e for e in new_b_edges
-            if 0.72 <= 0.5 * (e.verts[0].co.z + e.verts[1].co.z) <= 1.025
-            and 0.5 * (e.verts[0].co.y + e.verts[1].co.y) < 0.035
-            and abs(abs(0.5 * (e.verts[0].co.x + e.verts[1].co.x)) - float(np.interp(0.5 * (e.verts[0].co.z + e.verts[1].co.z), z_knots, x_knots))) < 0.026
-        ]
-        res = bmesh.ops.holes_fill(bm, edges=cut_edges, sides=0)
-        new_faces = res.get("faces", [])
-        if uv_layer and new_faces:
-            # Assign each newly capped face loop the UV of its adjacent original face loop (matching dark navy fabric!)
-            for nf in new_faces:
-                for loop in nf.loops:
-                    copied = False
-                    for lf in loop.vert.link_faces:
-                        if lf not in new_faces:
-                            for ll in lf.loops:
-                                if ll.vert == loop.vert:
-                                    loop[uv_layer].uv = ll[uv_layer].uv.copy()
-                                    copied = True
-                                    break
-                        if copied:
-                            break
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        bm.to_mesh(luna.data)
-        luna.data.polygons.foreach_set("use_smooth", [True] * len(luna.data.polygons))
+    if n_del == 0:
+        bm.free()
+        return
+
+    bmesh.ops.delete(bm, geom=bridge_faces, context="FACES")
+
+    # 2. Clean 1-face peninsulas and degree-4 bowtie pinches until 100% pure degree-2 cycles!
+    for _ in range(10):
+        new_b = [e for e in bm.edges if e.is_boundary and e not in orig_b_edges]
+        b_deg = {}
+        for e in new_b:
+            for v in e.verts:
+                b_deg[v] = b_deg.get(v, 0) + 1
+        bad_faces = set()
+        for f in bm.faces:
+            if sum(1 for e in f.edges if e.is_boundary and e not in orig_b_edges) >= 2:
+                bad_faces.add(f)
+        for v, d in b_deg.items():
+            if d > 2:
+                for f in v.link_faces:
+                    if any(e.is_boundary and e not in orig_b_edges for e in f.edges):
+                        c = f.calc_center_median()
+                        xc = float(np.interp(c.z, z_knots, x_knots))
+                        if abs(abs(c.x) - xc) < 0.025:
+                            bad_faces.add(f)
+        if not bad_faces:
+            break
+        n_del += len(bad_faces)
+        bmesh.ops.delete(bm, geom=list(bad_faces), context="FACES")
+        loose_v = [v for v in bm.verts if len(v.link_faces) == 0]
+        if loose_v:
+            bmesh.ops.delete(bm, geom=loose_v, context="VERTS")
+
+    # 3. Trace every clean simple closed boundary cycle
+    new_b = [e for e in bm.edges if e.is_boundary and e not in orig_b_edges]
+    b_adj = {}
+    for e in new_b:
+        v0, v1 = e.verts
+        b_adj.setdefault(v0, []).append((v1, e))
+        b_adj.setdefault(v1, []).append((v0, e))
+
+    vis_e = set()
+    cycles = []
+    for se in new_b:
+        if se in vis_e:
+            continue
+        cyc_v = []
+        cyc_e = []
+        cur_e = se
+        cur_v = se.verts[0]
+        while cur_e not in vis_e:
+            vis_e.add(cur_e)
+            cyc_v.append(cur_v)
+            cyc_e.append(cur_e)
+            nxt_v = cur_e.other_vert(cur_v)
+            nxt_e = None
+            for _, cand_e in b_adj.get(nxt_v, []):
+                if cand_e is not cur_e and cand_e not in vis_e:
+                    nxt_e = cand_e
+                    break
+            cur_v = nxt_v
+            if nxt_e is None:
+                break
+            cur_e = nxt_e
+        if len(cyc_v) >= 3:
+            cycles.append((cyc_v, cyc_e))
+
+    # Helper: Fill any pure single-side closed loop with a smooth 2-ring convex rounded cap!
+    all_cap_faces = []
+    all_interior_verts = []
+
+    def fill_smooth_2ring_cap(loop_verts, is_arm_side):
+        n = len(loop_verts)
+        if n < 3:
+            return
+        centroid = sum((v.co for v in loop_verts), Vector()) / n
+        side_sgn = 1.0 if centroid.x >= 0.0 else -1.0
+        # Keep cap gently flush/convex (+1.5mm toward its own surface, NOT indented inward!) so ZERO concave dimple shadow!
+        out_dx = (-0.0015 if is_arm_side else 0.0015) * side_sgn
+        hub_co = centroid + Vector((out_dx, 0.0, 0.0))
+        hub = bm.verts.new(hub_co)
+        all_interior_verts.append(hub)
+
+        # Intermediate rounded ring halfway to centroid (smoothly convex, zero skinny triangles!)
+        mid_ring = []
+        for v in loop_verts:
+            m_co = v.co.lerp(hub_co, 0.48) + Vector((0.40 * out_dx, 0.0, 0.0))
+            mv = bm.verts.new(m_co)
+            mid_ring.append(mv)
+            all_interior_verts.append(mv)
+
+        for i in range(n):
+            v0 = loop_verts[i]
+            v1 = loop_verts[(i + 1) % n]
+            m0 = mid_ring[i]
+            m1 = mid_ring[(i + 1) % n]
+            for fverts in ((v0, v1, m1, m0), (m0, m1, hub)):
+                try:
+                    nf = bm.faces.new(fverts)
+                    all_cap_faces.append(nf)
+                except ValueError:
+                    pass
+
+    # 4. Cap pure loops directly; split 2-crossing Armpit Arch loops along a clean armpit crease first!
+    n_split_arches = 0
+    for cyc_v, cyc_e in cycles:
+        k = len(cyc_v)
+        cross_idx = []
+        for i in range(k):
+            s0 = signed_side(cyc_v[i])
+            s1 = signed_side(cyc_v[(i + 1) % k])
+            if (s0 <= 0.0 < s1) or (s1 <= 0.0 < s0):
+                cross_idx.append(i)
+
+        if len(cross_idx) == 0:
+            is_arm = (sum(signed_side(v) for v in cyc_v) / k) > 0.0
+            fill_smooth_2ring_cap(cyc_v, is_arm)
+        else:
+            # Pick the two highest-Z armpit roof crossings (front armpit & back armpit at Z ≈ 0.995)
+            if len(cross_idx) > 2:
+                cross_idx.sort(key=lambda idx: 0.5 * (cyc_v[idx].co.z + cyc_v[(idx + 1) % k].co.z), reverse=True)
+                cross_idx = sorted(cross_idx[:2])
+            i0, i1 = cross_idx[0], cross_idx[1]
+            e0 = cyc_e[i0]
+            e1 = cyc_e[i1]
+            # Split BOTH armpit-roof crossing edges at their midpoints (preserves all adjacent faces/UVs cleanly!)
+            _, m_a = bmesh.utils.edge_split(e0, e0.verts[0], 0.5)
+            _, m_b = bmesh.utils.edge_split(e1, e1.verts[0], 0.5)
+
+            # Build smooth 4-vertex arched armpit crease chain connecting m_a <-> m_b at Z ≈ 0.995
+            crease = []
+            for j in range(1, 5):
+                t = j / 5.0
+                p = m_a.co.lerp(m_b.co, t) + Vector((0.0, 0.0, 0.003 * math.sin(math.pi * t)))
+                crease.append(bm.verts.new(p))
+
+            # Slice into TWO 100% disjoint closed loops sharing ONLY the armpit roof crease!
+            arc1 = []
+            idx = (i0 + 1) % k
+            while True:
+                arc1.append(cyc_v[idx])
+                if idx == i1:
+                    break
+                idx = (idx + 1) % k
+            arc2 = []
+            idx = (i1 + 1) % k
+            while True:
+                arc2.append(cyc_v[idx])
+                if idx == i0:
+                    break
+                idx = (idx + 1) % k
+
+            loop1 = [m_a] + arc1 + [m_b] + list(reversed(crease))
+            loop2 = [m_b] + arc2 + [m_a] + crease
+
+            is_arm_1 = (sum(signed_side(v) for v in arc1) / max(1, len(arc1))) > 0.0
+            is_arm_2 = (sum(signed_side(v) for v in arc2) / max(1, len(arc2))) > 0.0
+            fill_smooth_2ring_cap(loop1, is_arm_1)
+            fill_smooth_2ring_cap(loop2, is_arm_2)
+            n_split_arches += 1
+
+    # 5. Smooth interior cap rings + 1-ring seam collar (8 passes) so 90-deg cut cliffs round into silky fabric!
+    #    (Keep armpit-roof crease vertices pinned so the armpit fold stays crisp!)
+    collar_verts = set()
+    for nf in all_cap_faces:
+        for v in nf.verts:
+            if v.co.z < 0.980:
+                collar_verts.add(v)
+    smooth_targets = list(set(all_interior_verts) | collar_verts)
+    for _ in range(8):
+        new_pos = {}
+        for v in smooth_targets:
+            nbs = [e.other_vert(v) for e in v.link_edges]
+            if nbs:
+                avg = sum((nb.co for nb in nbs), Vector()) / len(nbs)
+                fac = 0.55 if v in all_interior_verts else 0.38
+                new_pos[v] = v.co.lerp(avg, fac)
+        for v, p in new_pos.items():
+            v.co = p
+
+    # Assign verified solid dark-navy UV to every cap face & fix normals!
+    if uv_layer and all_cap_faces:
+        for nf in all_cap_faces:
+            for loop in nf.loops:
+                loop[uv_layer].uv = solid_uv
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+
+    # 6. Clean A-pose occluded crease artifacts (white Voronoi bleed + pitch-black baked contact shadow)
+    #    ONLY on sideways-facing armpit/inner-sleeve crevice faces (leaves cuffs, pockets, stripes 100% untouched!)
+    n_debleed = 0
+    img = bpy.data.images.get("luna_v4_albedo_4k.png")
+    if uv_layer and img:
+        iw, ih = img.size[0], img.size[1]
+        ibuf = np.empty(iw * ih * 4, dtype=np.float32)
+        img.pixels.foreach_get(ibuf)
+        irgb = ibuf.reshape((ih, iw, 4))[:, :, :3]
+        cap_set = set(all_cap_faces)
+        for f in bm.faces:
+            if f in cap_set:
+                continue
+            c = f.calc_center_median()
+            if c.z < 0.808 or c.z > 0.995 or c.y < -0.112 or c.y > 0.025:
+                continue
+            xc = float(np.interp(c.z, z_knots, x_knots))
+            side_sgn = 1.0 if c.x >= 0.0 else -1.0
+            inward_n = -side_sgn * f.normal.x  # > 0 means facing INWARD toward X=0 (inner sleeve wall!)
+            # (a) Entire inward-facing inner sleeve wall above the purple cuff (100% solid dark-navy fabric!)
+            is_inner_sleeve = (
+                c.z > 0.822 and -0.105 < c.y < 0.015
+                and (xc - 0.005) < abs(c.x) < (xc + 0.068)
+                and inward_n > 0.38
+            )
+            if is_inner_sleeve:
+                for loop in f.loops:
+                    loop[uv_layer].uv = solid_uv
+                n_debleed += 1
+                continue
+            # (b) Narrow armpit crevice strip (clean both white Voronoi bleed AND pitch-black A-pose shadow!)
+            if abs(abs(c.x) - xc) > 0.040 or abs(f.normal.x) < 0.30:
+                continue
+            uv0 = f.loops[0][uv_layer].uv
+            ix = min(iw - 1, max(0, int(uv0.x * iw)))
+            iy = min(ih - 1, max(0, int(uv0.y * ih)))
+            col = irgb[iy, ix]
+            lum = float(0.30 * col[0] + 0.59 * col[1] + 0.11 * col[2])
+            sat = float(max(col[0], col[1], col[2]) - min(col[0], col[1], col[2]))
+            if (lum > 0.34 and sat < 0.16) or lum < 0.155:
+                for loop in f.loops:
+                    loop[uv_layer].uv = solid_uv
+                n_debleed += 1
+
+    rem_open = sum(1 for e in bm.edges if e.is_boundary)
+    bm.to_mesh(luna.data)
+    luna.data.polygons.foreach_set("use_smooth", [True] * len(luna.data.polygons))
+    print(
+        f"SLEEVE_SKIRT_SPLIT_ARCH_CAPPED: removed={n_del} bridge faces, split_arches={n_split_arches}, "
+        f"capped={len(all_cap_faces)} smooth cap faces, debleed_crevice={n_debleed}, remaining_open_edges={rem_open}"
+    )
     bm.free()
-    print(f"SLEEVE_SKIRT_CREASE_SEPARATED: removed {n_del} fused bridge faces, capped cleanly!")
 
 
 def compute_clean_skin_weights(luna, arm_obj, bone_segs):
@@ -282,21 +589,21 @@ def compute_clean_skin_weights(luna, arm_obj, bone_segs):
         return np.where(m)[0]
 
     # Dynamic exact sleeve-skirt & jacket-hem crease curve separating Torso/Skirt from Arms!
-    zc_k = np.array([0.74, 0.78, 0.82, 0.86, 0.90, 0.94, 0.98, 1.02], dtype=np.float32)
-    xc_k = np.array([0.254, 0.244, 0.228, 0.205, 0.188, 0.184, 0.180, 0.168], dtype=np.float32)
+    zc_k = np.array([0.74, 0.77, 0.80, 0.83, 0.86, 0.89, 0.92, 0.95, 0.98, 1.01], dtype=np.float32)
+    xc_k = np.array([0.250, 0.242, 0.222, 0.192, 0.172, 0.160, 0.158, 0.162, 0.162, 0.160], dtype=np.float32)
     x_sep = np.interp(Z, zc_k, xc_k)
 
     seeds = {
-        # Torso + FULL flared pleated skirt (strictly inside x_sep(Z)!)
+        # Torso + FULL flared pleated skirt + protruding front bomber jacket hem (radius 0.19 covers Y=-0.21 jacket hem!)
         0: seed_near_bones(
             ["Hips", "Spine", "Chest", "Skirt_F", "Skirt_B", "Skirt_L", "Skirt_R"],
-            0.095, (absX < x_sep - 0.008) & (Y < 0.030) & (Z > 0.675) & (Z < 1.21)
+            0.190, (absX < x_sep - 0.008) & (Y < 0.030) & (Z > 0.675) & (Z < 1.21)
         ),
         1: seed_near_bones(["Neck", "Head"], 0.085, (Z > 1.26) & (absX < 0.135)),
         2: seed_near_bones(["TwinTail_01.L", "TwinTail_02.L", "TwinTail_03.L", "TwinTail_04.L"], 0.055, (X > 0.15) & (Y > 0.032)),
         3: seed_near_bones(["TwinTail_01.R", "TwinTail_02.R", "TwinTail_03.R", "TwinTail_04.R"], 0.055, (X < -0.15) & (Y > 0.032)),
-        4: seed_near_bones(["UpperArm.L", "LowerArm.L", "Hand.L"], 0.052, (X > x_sep + 0.008) & (Y < 0.020) & (Z > 0.72) & (Z < 1.15)),
-        5: seed_near_bones(["UpperArm.R", "LowerArm.R", "Hand.R"], 0.052, (X < -(x_sep + 0.008)) & (Y < 0.020) & (Z > 0.72) & (Z < 1.15)),
+        4: seed_near_bones(["UpperArm.L", "LowerArm.L", "Hand.L"], 0.135, (X > x_sep + 0.012) & (Y > -0.135) & (Y < 0.028) & (Z > 0.72) & (Z < 1.15)),
+        5: seed_near_bones(["UpperArm.R", "LowerArm.R", "Hand.R"], 0.135, (X < -(x_sep + 0.012)) & (Y > -0.135) & (Y < 0.028) & (Z > 0.72) & (Z < 1.15)),
         6: seed_near_bones(["UpperLeg.L", "LowerLeg.L", "Foot.L", "Toe.L"], 0.055, (X > 0.015) & (Z < 0.64)),
         7: seed_near_bones(["UpperLeg.R", "LowerLeg.R", "Foot.R", "Toe.R"], 0.055, (X < -0.015) & (Z < 0.64)),
     }
@@ -327,6 +634,9 @@ def compute_clean_skin_weights(luna, arm_obj, bone_segs):
     unr = np.where(region_id < 0)[0]
     if len(unr):
         region_id[unr] = 0
+    # Hard anatomical lock: front bomber jacket lapel/waistband (absX < 0.152, Y < -0.112, Z < 1.05) MUST stay 100% Torso!
+    front_jacket_lock = (absX < 0.152) & (Y < -0.112) & (Z > 0.675) & (Z < 1.05)
+    region_id[front_jacket_lock] = 0
     for rid, rname in enumerate(["Torso", "Head", "Tail_L", "Tail_R", "Arm_L", "Arm_R", "Leg_L", "Leg_R"]):
         print(f"  GEODESIC_REGION [{rname:6s}]: {int((region_id == rid).sum()):,} unique verts")
 
@@ -419,6 +729,8 @@ def compute_clean_skin_weights(luna, arm_obj, bone_segs):
 
     freeze_face = is_head & (Z > 1.30)
     W_face_saved = W[freeze_face].copy()
+    arm_b_cols = [b_idx[n] for n in bone_names if ("Arm" in n or "Hand" in n or "Shoulder" in n)]
+    jacket_front_guard = is_torso & (absX < 0.148) & (Y < -0.115) & (Z > 0.68) & (Z < 1.03)
 
     for _ in range(22):
         acc = np.zeros_like(W)
@@ -426,6 +738,8 @@ def compute_clean_skin_weights(luna, arm_obj, bone_segs):
         np.add.at(acc, ev, W[eu])
         W = 0.55 * W + 0.45 * (acc / deg[:, None])
         W[freeze_face] = W_face_saved
+        # Prevent Arm weights from diffusing sideways into the front bomber jacket waistband!
+        W[np.ix_(jacket_front_guard, arm_b_cols)] = 0.0
 
     # Limit to top-4 strongest weights per vertex (glTF/Unity/VRChat standard!) & normalize
     if n_b > 4:
@@ -573,23 +887,23 @@ def animate_vtuber_idol_greeting(arm_obj, total_frames=180, fps=30):
         set_rot("Hand.R", 6.0 * env_wave, 0.0, 20.0 * wave_osc - 4.0 * env_wave, fr)
 
         # --- 5. Left Arm (.L, +X side -> viewer's right): Graceful Idol Balance & Gentle Forward Sway ---
-        # For .L arm: positive RZ lifts arm UPWARD/OUTWARD, negative RX swings FORWARD toward camera!
-        set_rot("Shoulder.L", -3.0 * env_sway, 0.0, 6.0 * env_sway, fr)
+        # Both .L and .R arms have local +Z facing forward (-Y world), so POSITIVE +RX swings FORWARD toward camera!
+        set_rot("Shoulder.L", 2.0 * env_sway, 0.0, 5.0 * env_sway, fr)
         set_rot(
             "UpperArm.L",
-            -12.0 * env_wave - 22.0 * env_sway,
+            8.0 * env_wave + 16.0 * env_sway,
             -8.0 * env_sway,
-            14.0 * env_wave + 24.0 * env_sway + 3.5 * breath,
+            12.0 * env_wave + 20.0 * env_sway + 3.5 * breath,
             fr,
         )
         set_rot(
             "LowerArm.L",
-            -18.0 * env_wave - 28.0 * env_sway,
+            10.0 * env_wave + 20.0 * env_sway,
             -6.0 * env_sway,
-            18.0 * env_wave + 28.0 * env_sway,
+            14.0 * env_wave + 22.0 * env_sway,
             fr,
         )
-        set_rot("Hand.L", -8.0 * env_sway, 0.0, 10.0 * math.sin(w2) + 8.0 * env_sway, fr)
+        set_rot("Hand.L", 6.0 * env_sway, 0.0, 10.0 * math.sin(w2) + 8.0 * env_sway, fr)
 
         # --- 6. Flowing 4-Bone Twin-Tails (Delayed Follow-Through & Wave Physics!) ---
         # Each downstream bone lags behind head/body sway by 0.06 cycle (~11 frames) with increasing amplitude!
@@ -701,6 +1015,67 @@ def setup_animated_camera(total_frames=180, mode="greeting"):
         cam_obj.keyframe_insert(data_path="location", frame=fr)
         cam_obj.keyframe_insert(data_path="rotation_euler", frame=fr)
     return cam_obj
+
+
+def render_side_and_armpit_audit(out_path: Path):
+    """Ruthless 4-panel close-up audit directly targeting BOTH user-reported flaws:
+      1. 90-deg Left Side Face Close-Up (verify convex anime eye dome — ZERO sunken scoop!)
+      2. 90-deg Side Full-Body during peak wave Frame 56 (EXACT angle of user screenshot — ZERO hollow armpit!)
+      3. Front-Left 3/4 Raised-Arm & Armpit Close-Up Frame 56 (verify solid closed sleeve & skirt!)
+      4. Front Face Close-Up Frame 1 (verify front 4K eyes remain 100% undistorted!)
+    """
+    scene = bpy.context.scene
+    res = 640
+    scene.render.resolution_x = res
+    scene.render.resolution_y = res
+    scene.eevee.taa_render_samples = 24
+    scene.render.image_settings.file_format = "PNG"
+
+    shots = [
+        (1,  ( 0.95, -0.08, 1.38), (0.00, -0.09, 1.37), 90.0),   # 90-deg Side Face Close-Up
+        (56, ( 2.85, -0.10, 0.92), (0.00, -0.06, 0.88), 62.0),   # Exact Side Full-Body Wave (User's angle!)
+        (56, (-1.15, -1.25, 0.98), (-0.12, -0.06, 0.94), 68.0),  # Right Raised-Arm / Armpit Close-Up!
+        (1,  (-0.14, -0.88, 1.38), (0.00, -0.08, 1.37), 88.0),   # Front Face Close-Up
+    ]
+    orig_cam = scene.camera
+    arrs = []
+    tmp_dir = out_path.parent / "_audit_side_tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    for idx, (fr, loc, tgt, lens) in enumerate(shots):
+        scene.frame_set(fr)
+        cd = bpy.data.cameras.new(f"_SideAud_{idx}"); cd.lens = lens
+        co = bpy.data.objects.new(f"_SideAud_{idx}", cd)
+        co.location = Vector(loc)
+        co.rotation_euler = (Vector(tgt) - co.location).to_track_quat("-Z", "Y").to_euler()
+        scene.collection.objects.link(co)
+        scene.camera = co
+        p = str(tmp_dir / f"s_{idx}.png")
+        scene.render.filepath = p
+        bpy.ops.render.render(write_still=True)
+        img = bpy.data.images.load(p, check_existing=False)
+        img.colorspace_settings.name = "sRGB"
+        a = np.empty(res * res * 4, dtype=np.float32)
+        img.pixels.foreach_get(a)
+        bpy.data.images.remove(img)
+        arrs.append(a.reshape((res, res, 4)))
+        bpy.data.objects.remove(co, do_unlink=True)
+    scene.camera = orig_cam
+
+    pad = 10
+    W = 4 * res + 5 * pad
+    H = res + 2 * pad
+    canvas = np.ones((H, W, 4), dtype=np.float32)
+    canvas[:, :, :3] = np.array([0.07, 0.09, 0.14], dtype=np.float32)
+    for i, a in enumerate(arrs):
+        x0 = pad + i * (res + pad)
+        canvas[pad : pad + res, x0 : x0 + res, :] = a
+    oi = bpy.data.images.new("_SideAudit", width=W, height=H, alpha=False)
+    oi.pixels.foreach_set(canvas.ravel())
+    oi.filepath_raw = str(out_path)
+    oi.file_format = "PNG"
+    oi.save()
+    bpy.data.images.remove(oi)
+    print(f"SIDE_ARMPIT_AUDIT_SAVED: {out_path}")
 
 
 def render_pose_audit_sheet(out_path: Path):
@@ -850,6 +1225,7 @@ def main():
     bpy.ops.wm.open_mainfile(filepath=str(args.base_blend))
     luna = bpy.data.objects["Luna_V4_Mesh"]
 
+    fix_sunken_eye_sockets_3d(luna)
     separate_sleeve_skirt_crease(luna)
     arm_obj, bone_segs = build_armature()
     compute_clean_skin_weights(luna, arm_obj, bone_segs)
@@ -857,6 +1233,7 @@ def main():
     cam_greet = setup_animated_camera(total_frames=180, mode="greeting")
 
     if args.audit_only:
+        render_side_and_armpit_audit(args.out_dir / "00_side_and_armpit_audit.png")
         render_pose_audit_sheet(args.out_dir / "00_rig_pose_audit.png")
         bpy.ops.file.pack_all()
         bpy.ops.wm.save_as_mainfile(filepath=str(args.out_dir / "luna_vtuber_v4_rigged.blend"))
@@ -864,6 +1241,7 @@ def main():
         return
 
     # Full production render + rigged .blend & .glb export!
+    render_side_and_armpit_audit(args.out_dir / "00_side_and_armpit_audit.png")
     render_pose_audit_sheet(args.out_dir / "00_rig_pose_audit.png")
     render_video_and_gif(
         args.out_dir / "frames_greeting",

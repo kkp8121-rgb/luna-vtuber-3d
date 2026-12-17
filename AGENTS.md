@@ -92,14 +92,14 @@ blender --background --python scripts/v4_final_assemble.py -- --clean-blend work
   - 결함 발견 시 해당 파라미터만 수술적으로 수정 후 재렌더하고 통과할 때까지 완료 선언하지 않는다.
 
 ### Step 8. 풀 3D 리깅 + 심리스 버튜버 애니메이션 (선택/확장)
-1. **먼저 6-키프레임 포즈 검수 시트만 렌더링(약 24초):**
+1. **먼저 4-패널 측면/겨드랑이 검수 시트 + 6-키프레임 포즈 검수 시트만 렌더링(약 45초):**
 ```powershell
 blender --background --python scripts/v4_rig_and_animate.py -- --base-blend assets/luna_vtuber_v4.blend --out-dir work/anim_v4 --audit-only
 ```
-2. **Visual Gate 6 (`work/anim_v4/00_rig_pose_audit.png`):**
-   - 손끝·소매 바늘 스파이크 0% (UV 심 용접 지오데식 다익스트라 확인)
-   - 팔을 들었을 때 치마·자켓 밑단 당김 0% (`separate_sleeve_skirt_crease` 확인)
-   - 트윈테일 독립 흔들림, 2본 IK 발바닥 스테이지 밀착, 얼굴 노멀 추적 정상 확인
+2. **Visual Gate 6 (`00_side_and_armpit_audit.png` & `00_rig_pose_audit.png` — 둘 다 필수 확인!):**
+   - **90° 측면 얼굴 클로즈업:** 뉴럴 SDF 눈 패임 0% (`fix_sunken_eye_sockets_3d` `-Y` 볼록화 적용), 정면 4K 눈 UV 무왜곡 확인
+   - **90° 측면 전신 & 팔 거상 겨드랑이 클로즈업:** Split-Arch 2-Ring 워터타이트 캡핑(`remaining_open_edges == 8`), 구멍·박쥐 날개·회색 블리드·암흑 접촉 테두리 0%, 전면 재킷 밑단 당김 0% 확인
+   - **6-키프레임 전신 포즈:** 손끝·소매 바늘 스파이크 0%, 양팔 전방 스윙 자연스러움, 트윈테일 독립 흔들림, 2본 IK 발바닥 스테이지 밀착, 얼굴 노멀 추적 정상 확인
 3. **합격 후 풀 180프레임 MP4/GIF + 리깅 `.blend`/`.glb` 일괄 생성:**
 ```powershell
 blender --background --python scripts/v4_rig_and_animate.py -- --base-blend assets/luna_vtuber_v4.blend --out-dir work/anim_v4 --render-turntable --res 1024 --samples 28

@@ -9,10 +9,14 @@
 | Idol Greeting Loop (180f @ 30fps) | 360° Animated Turnaround (180f @ 30fps) |
 | :---: | :---: |
 | ![Greeting GIF](renders/luna_v4_vtuber_greeting.gif) | ![Turntable GIF](renders/luna_v4_turntable_360.gif) |
-| [MP4 원본 (1024×1024, 2.22 MB)](renders/luna_v4_vtuber_greeting.mp4) | [MP4 원본 (1024×1024, 2.77 MB)](renders/luna_v4_turntable_360.mp4) |
+| [MP4 원본 (1024×1024, 2.18 MB)](renders/luna_v4_vtuber_greeting.mp4) | [MP4 원본 (1024×1024, 2.73 MB)](renders/luna_v4_turntable_360.mp4) |
 
 - **39본 풀 리그 (`Luna_V4_Rig`):** 휴머노이드 + 2본 발목 고정 IK + 4분절 지연 위상 트윈테일(`TwinTail_01..04`) + 4방향 플리츠 스커트 스웨이 + 포코 컴패니언 본 + `Head` 본 추적 구형 얼굴 노멀 프록시
-- **무결점 스키닝 기법:** `xatlas` UV 분리 버텍스 3D 기하 용접(79K → 62K) + 멀티소스 지오데식 다익스트라 분할 + `bmesh` 소매-스커트 융합 브리지 정밀 절개 + 22회 라플라시안 스무딩 + Dual-Quaternion 볼륨 보존
+- **3D 기하 보정 & 무결점 워터타이트 스키닝:**
+  - **측면 눈 패임 3D 복원 (`fix_sunken_eye_sockets_3d`):** 정면 4K 눈 UV 정렬을 100% 보존하면서 `-Y` 축 전용 볼록 애니메 돔 스컬프팅으로 90° 측면 실루엣 함몰 완전 제거
+  - **Split-Arch 2-Ring 워터타이트 소매·겨드랑이 캡핑:** `xatlas` UV 심 용접 후 겨드랑이 아치 루프를 순수 몸통 벽과 순수 소매 안쪽 벽으로 완전 분리·2-링 볼록 캡핑(신규 열린 엣지 0개) + A-Pose 차폐 틈새 텍스처 정리 + 전면 재킷 밑단 잠금 + 지오데식 다익스트라 & 22회 라플라시안 스무딩
+
+![Side Profile & Raised-Arm Armpit 4-Panel Audit](renders/00_side_and_armpit_audit.png)
 
 ---
 
@@ -29,8 +33,8 @@
 | 파일 | 용량 | 설명 |
 | --- | --- | --- |
 | [`assets/luna_vtuber_v4.blend`](assets/luna_vtuber_v4.blend) | 13.75 MB | Blender 5.3 정적 스튜디오 최종 씬 (4K 알베도 + 시안 LED 발광 맵 패킹) |
-| [`assets/luna_vtuber_v4_rigged.blend`](assets/luna_vtuber_v4_rigged.blend) | 14.92 MB | **39본 풀 리깅 + 180프레임 심리스 애니메이션 완료 Blender 5.3 씬** |
-| [`assets/luna_vtuber_v4_rigged.glb`](assets/luna_vtuber_v4_rigged.glb) | 15.25 MB | **리깅 + 베이크 애니메이션 내장 공용 GLB** (Windows 3D 뷰어/웹/Unity 바로 재생) |
+| [`assets/luna_vtuber_v4_rigged.blend`](assets/luna_vtuber_v4_rigged.blend) | 14.56 MB | **39본 풀 리깅 + 3D 눈/겨드랑이 보정 + 180프레임 심리스 애니메이션 완료 Blender 5.3 씬** |
+| [`assets/luna_vtuber_v4_rigged.glb`](assets/luna_vtuber_v4_rigged.glb) | 15.29 MB | **리깅 + 베이크 애니메이션 내장 공용 GLB** (Windows 3D 뷰어/웹/Unity 바로 재생) |
 | [`assets/luna_vtuber_v4.glb`](assets/luna_vtuber_v4.glb) | 13.60 MB | 정적 공용 3D 뷰어 / 웹(Three.js) / Unity 호환 PBR glTF(GLB) |
 | [`assets/textures/luna_v4_albedo_4k.png`](assets/textures/luna_v4_albedo_4k.png) | 9.07 MB | 7-뷰 가시성 레이캐스트 + Voronoi 크레비스 인페인팅 완료 4096×4096 알베도 아틀라스 |
 | [`assets/textures/luna_v4_emissive_4k.png`](assets/textures/luna_v4_emissive_4k.png) | 0.27 MB | 4096×4096 시안 LED 발광 마스크 (고양이귀 헤드폰·이어컵 링·별 헤어핀·별 머리끈·부츠 밑창) |
