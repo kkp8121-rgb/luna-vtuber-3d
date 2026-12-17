@@ -1,6 +1,27 @@
-# Luna (루나) — 3D VTuber Studio Showcase & Hybrid AI + Blender 5.3 Pipeline
+# Luna (루나) — 3D VTuber Studio Showcase (V5 Modular VRM + VRMA Mocap & V4 Hybrid Pipeline)
 
-> **4-View `Hunyuan3D-2mv` (RTX 5060 Ti 8GB) + `xatlas` 4K UV + 7-View 1:1 Clay-Guided Overpainting + Blender 5.3 Cycles OptiX 4K Baking + Studio Anime NPR**
+> **NEW — V5 Modular Clean-Topology VRM Architecture (Charakuru / lochara / Hololive Pipeline):**
+> **CC0 1.0 Quad Anime Head+Body Base (`Sendagaya_Shino.vrm`, 42 Real Facial Blendshapes + 30 Finger Bones) + Custom 2K UV Textures + Independent 3D Hair/Bomber Jacket/Sailor Collar/Bow/Boots/Headphones/Charms (`DATA_TRANSFER` T-Pose Weight Transfer) + Real Human `.vrma` Motion-Capture + 3D Verlet Spring-Bone Physics + Blender 5.3 Studio NPR**
+
+## V5 최종 쇼케이스 — 모듈형 클린 토폴로지 + 실제 모션캡처 + 표정·윙크·립싱크 + 스프링본 물리
+
+단일 메시 뉴럴 SDF(V4)가 가진 근본적 한계(**90° 측면 얼굴 가면 현상, 다리 안쪽 Voronoi 회색 줄무늬·별 참 융합, 팔 거상 시 겨드랑이 경계, 표정/손가락 부재**)를 완전히 돌파하기 위해, **파츠별 완전 분리 모듈형 VRM + 실제 모션캡처(`.vrma`) 아키텍처**로 처음부터 전면 재설계했습니다.
+
+| V5 8.0s VTuber Idol Showcase (240f @ 30fps, Mocap + Face + Physics) | V5 6.0s 360° Live Animated Turnaround (180f @ 30fps) |
+| :---: | :---: |
+| ![V5 Showcase GIF](renders/luna_v5_vtuber_showcase.gif) | ![V5 Turntable GIF](renders/luna_v5_turntable_360.gif) |
+| [V5 MP4 원본 (1024×1024, 2.76 MB)](renders/luna_v5_vtuber_showcase.mp4) | [V5 MP4 원본 (1024×1024, 1.82 MB)](renders/luna_v5_turntable_360.mp4) |
+
+![V5 Ruthless 8-Panel Audit](renders/00_v5_ruthless_8panel_audit.png)
+
+- **측면 가면 현상 0% & 진짜 3D 표정:** CC0 쿼드 애니메 헤드·독립 3D 안구/속눈썹/입 + 뺨과 떨어져 떠 있는 레이어드 은발→라벤더 헤어 + 실제 42종 VRM 셰이프키(`Blink`, `Blink_L` 윙크, `Joy`, `Fun`, `Surprised`, `A/I/U/E/O` 립싱크) + 안구 본 시선 트래킹(`J_Adj_L/R_FaceEye`)
+- **다리 안쪽 & 의상 경계 결함 0%:** 100% 분리된 양다리 UV에 직접 2K 시안 스트라이프 니삭스 채색(Voronoi 블리드 0%), T-Pose에서 바디 웨이트를 `DATA_TRANSFER`로 정밀 전사한 오프숄더 보머 재킷 + 내부 팔 피부 컬링(겨드랑이 구멍·팔꿈치 돌출 0%), 허공에 독립 매달려 흔들리는 3D 골드 별 참(허벅지 융합 0%)
+- **실제 휴먼 모션캡처 + 3D 물리 시뮬레이션:** MIT `.vrma` 3종(`Goodbye` 환영 웨이브 → `Jump` 공중 점프 → `LookAround` 고개 돌림 & 아이돌 힙 틸트) 월드-델타 쿼터니언 SLERP 심리스 블렌딩 + 24개 스프링본(트윈테일 2×6, 옆머리 2×2, 플리츠 스커트 6, 별 참 2) 3D Verlet 물리 + 바디/다리 충돌 회피
+- **초경량 프로덕션 에셋:** [`assets/luna_vtuber_v5_rigged.blend`](assets/luna_vtuber_v5_rigged.blend) (6.61 MB) · [`assets/luna_vtuber_v5_rigged.glb`](assets/luna_vtuber_v5_rigged.glb) (6.33 MB, 162본 + 42 모프 타깃 + 8초 애니메이션 베이크)
+
+---
+
+## V4 아카이브 — 4-View `Hunyuan3D-2mv` + 7-View 1:1 Clay Overpainting + OptiX 4K Baking
 
 ![Luna V4 Master Showcase](renders/00_luna_v4_master_showcase.png)
 

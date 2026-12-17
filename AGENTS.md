@@ -105,3 +105,26 @@ blender --background --python scripts/v4_rig_and_animate.py -- --base-blend asse
 blender --background --python scripts/v4_rig_and_animate.py -- --base-blend assets/luna_vtuber_v4.blend --out-dir work/anim_v4 --render-turntable --res 1024 --samples 28
 ```
 - **주의:** `export_scene.gltf` 호출 시 반드시 `export_def_bones=False` 유지 (`Poko_Bob` 등 비-디폼 보조 본에 자식이 붙어 있을 때 `export_def_bones=True`면 Blender 5.3에서 `KeyError: None` 발생).
+
+---
+
+## V5 모듈형 클린 토폴로지 파이프라인 (권장 — 측면 가면 0% · 다리/겨드랑이 결함 0% · 표정/손가락/실제 모션캡처)
+
+단일 뉴럴 SDF(V4) 대신 **상업 버튜버·게임 엔진 호환 클린 쿼드 토폴로지 + 42종 표정 + 실제 `.vrma` 모션캡처 + 스프링본 물리**를 재현하려면 아래 4단계만 실행한다 (C++ 빌드 및 대형 GPU 불필요, 전체 ~3분 완료):
+
+```powershell
+# 1. CC0 쿼드 애니메 베이스(Sendagaya_Shino.vrm) + MIT .vrma 모션캡처 6종 자동 다운로드 & UV 텍스처 추출
+python scripts/setup_v5_base.py --blender "blender"
+
+# 2. 루나 커스텀 2K UV 텍스처 11종 생성 (별빛 홍채·홍조·시안 2줄 니삭스·세일러 블라우스·플리츠 스커트·은발 그라데이션)
+python scripts/v5_generate_textures.py
+
+# 3. 모듈형 3D 헤어·보머 재킷(T-Pose DATA_TRANSFER)·세일러 칼라·민트 리본·별 참·LED 부츠·헤드폰·포코 조립 + 정적 6-패널 검수(3.5초)
+blender --background --python scripts/v5_build_luna.py
+
+# 4. 3-클립 VRMA 모션캡처 블렌딩 + 24개 3D 스프링본 물리 + 42종 표정/윙크/립싱크 + 8-패널 검수 및 풀 MP4/GIF/GLB 생성
+blender --background --python scripts/v5_animate_and_render.py -- --audit-only
+blender --background --python scripts/v5_animate_and_render.py -- --render-turntable --res 1024 --samples 28
+```
+- **Visual Gate V5 (`work/v5/anim_v5/00_v5_ruthless_8panel_audit.png`):**
+  - 90° 측면 얼굴 클로즈업(가면 현상 0%, 입체 코/입/속눈썹/떠있는 옆머리), 팔 거상 겨드랑이(구멍·블라우스 겹침 0%), 공중 점프 팔꿈치(내부 피부 돌출 0%), 다리 안쪽(회색 줄무늬·별 참 융합 0%), 윙크/웃음 표정, 양쪽 트윈테일 대칭 물리를 모두 확인한 뒤 최종 렌더한다.
