@@ -4,6 +4,18 @@
 
 ![Luna V4 Master Showcase](renders/00_luna_v4_master_showcase.png)
 
+## 풀 리깅 & 6초 심리스 버튜버 애니메이션 (39-Bone Humanoid + 2-Bone IK + Twin-Tail Physics)
+
+| Idol Greeting Loop (180f @ 30fps) | 360° Animated Turnaround (180f @ 30fps) |
+| :---: | :---: |
+| ![Greeting GIF](renders/luna_v4_vtuber_greeting.gif) | ![Turntable GIF](renders/luna_v4_turntable_360.gif) |
+| [MP4 원본 (1024×1024, 2.22 MB)](renders/luna_v4_vtuber_greeting.mp4) | [MP4 원본 (1024×1024, 2.77 MB)](renders/luna_v4_turntable_360.mp4) |
+
+- **39본 풀 리그 (`Luna_V4_Rig`):** 휴머노이드 + 2본 발목 고정 IK + 4분절 지연 위상 트윈테일(`TwinTail_01..04`) + 4방향 플리츠 스커트 스웨이 + 포코 컴패니언 본 + `Head` 본 추적 구형 얼굴 노멀 프록시
+- **무결점 스키닝 기법:** `xatlas` UV 분리 버텍스 3D 기하 용접(79K → 62K) + 멀티소스 지오데식 다익스트라 분할 + `bmesh` 소매-스커트 융합 브리지 정밀 절개 + 22회 라플라시안 스무딩 + Dual-Quaternion 볼륨 보존
+
+---
+
 ## V1 → V4 진화 과정 (2D Concept → Pure `bpy` → Studio Hybrid V4)
 
 순수 프로시저럴 Python(`bpy`) 모델링(V1~V3)의 유기적 조형·표정 한계를 넘어, 로컬 8GB GPU 환경에서 오픈소스 멀티뷰 3D 생성 모델과 Blender 5.3 OptiX 가시성 기반 4K 텍스처 베이킹을 결합해 상업용 버튜버/피규어 수준으로 끌어올린 결과물입니다.
@@ -16,8 +28,10 @@
 
 | 파일 | 용량 | 설명 |
 | --- | --- | --- |
-| [`assets/luna_vtuber_v4.blend`](assets/luna_vtuber_v4.blend) | 13.75 MB | Blender 5.3 최종 씬 (4K 알베도 + 4K 시안 LED 발광 맵 내장 패킹, 구형 얼굴 노멀, Compositor Bloom, 3D 포코, 스타라이트 스테이지) |
-| [`assets/luna_vtuber_v4.glb`](assets/luna_vtuber_v4.glb) | 13.60 MB | 공용 3D 뷰어 / 웹(Three.js) / Unity / Unreal 호환 PBR glTF(GLB) |
+| [`assets/luna_vtuber_v4.blend`](assets/luna_vtuber_v4.blend) | 13.75 MB | Blender 5.3 정적 스튜디오 최종 씬 (4K 알베도 + 시안 LED 발광 맵 패킹) |
+| [`assets/luna_vtuber_v4_rigged.blend`](assets/luna_vtuber_v4_rigged.blend) | 14.92 MB | **39본 풀 리깅 + 180프레임 심리스 애니메이션 완료 Blender 5.3 씬** |
+| [`assets/luna_vtuber_v4_rigged.glb`](assets/luna_vtuber_v4_rigged.glb) | 15.25 MB | **리깅 + 베이크 애니메이션 내장 공용 GLB** (Windows 3D 뷰어/웹/Unity 바로 재생) |
+| [`assets/luna_vtuber_v4.glb`](assets/luna_vtuber_v4.glb) | 13.60 MB | 정적 공용 3D 뷰어 / 웹(Three.js) / Unity 호환 PBR glTF(GLB) |
 | [`assets/textures/luna_v4_albedo_4k.png`](assets/textures/luna_v4_albedo_4k.png) | 9.07 MB | 7-뷰 가시성 레이캐스트 + Voronoi 크레비스 인페인팅 완료 4096×4096 알베도 아틀라스 |
 | [`assets/textures/luna_v4_emissive_4k.png`](assets/textures/luna_v4_emissive_4k.png) | 0.27 MB | 4096×4096 시안 LED 발광 마스크 (고양이귀 헤드폰·이어컵 링·별 헤어핀·별 머리끈·부츠 밑창) |
 | [`renders/`](renders/) | 24.8 MB | 1600×1600 7각도 스튜디오 렌더 + 마스터 쇼케이스 + V1→V4 진화 시트 |
@@ -95,5 +109,6 @@ luna-vtuber-3d/
     ├── bake_4k_multiview.py        # Cycles OptiX + BVHTree 4K 알베도/LED 베이킹
     ├── fix_black_crevices.py       # 0.8초 Voronoi 크레비스/거터 완전 채움
     ├── v4_final_assemble.py        # 구형 얼굴 노멀 + 2톤 셀 NPR + Bloom + .blend/.glb
+    ├── v4_rig_and_animate.py       # 39본 휴머노이드+IK+트윈테일 리깅 & 180f MP4/GIF/GLB
     └── compose_master_showcase.py  # 8패널 마스터 쇼케이스 합성
 ```

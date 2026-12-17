@@ -90,3 +90,18 @@ blender --background --python scripts/v4_final_assemble.py -- --clean-blend work
 - **Visual Gate 5 (최종 합격 기준):**
   - 7장 렌더(`01`~`07`) 전부 육안 확인: 검은 크레비스 0%, 얼굴 계단/이중 눈동자 0%, LED Bloom 정상 발광, 바닥 수평 절단선 없음, 발바닥 `Z=0.000` 밀착.
   - 결함 발견 시 해당 파라미터만 수술적으로 수정 후 재렌더하고 통과할 때까지 완료 선언하지 않는다.
+
+### Step 8. 풀 3D 리깅 + 심리스 버튜버 애니메이션 (선택/확장)
+1. **먼저 6-키프레임 포즈 검수 시트만 렌더링(약 24초):**
+```powershell
+blender --background --python scripts/v4_rig_and_animate.py -- --base-blend assets/luna_vtuber_v4.blend --out-dir work/anim_v4 --audit-only
+```
+2. **Visual Gate 6 (`work/anim_v4/00_rig_pose_audit.png`):**
+   - 손끝·소매 바늘 스파이크 0% (UV 심 용접 지오데식 다익스트라 확인)
+   - 팔을 들었을 때 치마·자켓 밑단 당김 0% (`separate_sleeve_skirt_crease` 확인)
+   - 트윈테일 독립 흔들림, 2본 IK 발바닥 스테이지 밀착, 얼굴 노멀 추적 정상 확인
+3. **합격 후 풀 180프레임 MP4/GIF + 리깅 `.blend`/`.glb` 일괄 생성:**
+```powershell
+blender --background --python scripts/v4_rig_and_animate.py -- --base-blend assets/luna_vtuber_v4.blend --out-dir work/anim_v4 --render-turntable --res 1024 --samples 28
+```
+- **주의:** `export_scene.gltf` 호출 시 반드시 `export_def_bones=False` 유지 (`Poko_Bob` 등 비-디폼 보조 본에 자식이 붙어 있을 때 `export_def_bones=True`면 Blender 5.3에서 `KeyError: None` 발생).
