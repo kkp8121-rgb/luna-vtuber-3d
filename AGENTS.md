@@ -128,3 +128,38 @@ blender --background --python scripts/v5_animate_and_render.py -- --render-turnt
 ```
 - **Visual Gate V5 (`work/v5/anim_v5/00_v5_ruthless_8panel_audit.png`):**
   - 90° 측면 얼굴 클로즈업(가면 현상 0%, 입체 코/입/속눈썹/떠있는 옆머리), 팔 거상 겨드랑이(구멍·블라우스 겹침 0%), 공중 점프 팔꿈치(내부 피부 돌출 0%), 다리 안쪽(회색 줄무늬·별 참 융합 0%), 윙크/웃음 표정, 양쪽 트윈테일 대칭 물리를 모두 확인한 뒤 최종 렌더한다.
+
+---
+
+## V6 하이브리드 스튜디오 파이프라인 (최신 권장 — V5 클린 토폴로지/표정/모캡 + 384³ 뉴럴 히어로 프롭 + SubD/Cycles AO!)
+
+V5의 무결점 리깅·표정·모션캡처 기반 위에 **384³ `Hunyuan3D-2mini` 독립 스컬프트 프롭(플랫폼 스니커즈·고양이귀 헤드폰) + 2K 멀티뷰 OptiX 베이킹 + 미분동형 얼굴 비율 모프 + SubD 주름 보머 재킷/Cycles AO + `SHRINKWRAP` 무클리핑 벨트**를 결합한 최종 스튜디오 파이프라인:
+
+```powershell
+# 0. CC0 베이스 & MIT VRMA 준비 (V5와 동일, 1회만 실행)
+python scripts/setup_v5_base.py --blender "blender"
+
+# 1. 384^3 독립 히어로 프롭(부츠·헤드폰) 생성 + PyMeshLab/xatlas 2K 언랩 (~2m30s, 4GB VRAM)
+.\work\.venv3d\Scripts\python.exe scripts/v6_gen_hero_props.py --hy3d-dir work/vendor/Hunyuan3D-2 --boot-concept <boot.jpg> --hp-concept <hp.jpg> --out-dir work/v6/props
+
+# 2. 프롭 부유 조각 제거 + 정방향 정렬 + 직교 AO 클레이 가이드 7장 렌더 (4초)
+blender --background --python scripts/v6_prep_and_bake_props.py -- --stage prep
+
+# 3. 7개 직교 클레이 위에 1:1 알베도 페인팅 저장(work/v6/props/painted_views/painted_{boot|hp}_{view}.jpg) 후
+#    외향 법선 용접 보정 + 외곽 flood-fill + 3D KDTree 무결점 2K OptiX 베이킹 + LED 에미시브 추출 (~2분)
+blender --background --python scripts/v6_prep_and_bake_props.py -- --stage bake --res 2048
+
+# 4. 2K 일러스트 의상·보머 재킷 아틀라스·사틴 리본·지그재그 엔젤링 헤어·별빛 홍채 텍스처 생성 (2초)
+.\work\.venv3d\Scripts\python.exe scripts/v6_generate_textures.py --src-tex work/v5/base/extracted_textures --out-tex work/v6/textures
+
+# 5. V6 풀 조립 (미분동형 얼굴 모프 + 10-리본 S-커브 트윈테일 + SubD 재킷/Cycles AO + SHRINKWRAP 벨트 + 384^3 프롭) + 8-패널 정적/Blink 감사 (8초)
+blender --background --python scripts/v6_build_luna.py -- --base-vrm work/v5/base/Sendagaya_Shino.vrm --vrma-dir work/v5/vrma --v5-dir scripts --tex-dir work/v6/textures --props-dir work/v6/props --out-blend work/v6/luna_vtuber_v6_base.blend --audit-out work/v6/01_v6_static_8panel_audit.png
+
+# 6. 240f VRMA 모캡 + 24본 3D 스프링 물리 + 42개 표정/윙크/립싱크 + 8-패널 감사 → 1024x1024 풀 쇼케이스/턴어라운드/GLB 출력
+blender --background --python scripts/v6_animate_and_render.py -- --base-blend work/v6/luna_vtuber_v6_base.blend --base-vrm work/v5/base/Sendagaya_Shino.vrm --vrma-dir work/v5/vrma --v5-dir scripts --out-dir work/v6/anim_v6 --audit-only
+blender --background --python scripts/v6_animate_and_render.py -- --base-blend work/v6/luna_vtuber_v6_base.blend --base-vrm work/v5/base/Sendagaya_Shino.vrm --vrma-dir work/v5/vrma --v5-dir scripts --out-dir work/v6/anim_v6 --render-turntable --res 1024 --samples 28
+```
+- **Visual Gate V6 (`preview_boot_textured.png`, `preview_hp_textured.png`, `01_v6_static_8panel_audit.png`, `00_v6_ruthless_8panel_audit.png`):**
+  - 히어로 프롭 검은 패치 0% 및 고양이귀·이어컵·부츠 시안 LED 정상 발광 확인
+  - `Blink=1.0` 패널 눈꺼풀 틈새 0% 확인
+  - 90° 측면 전신에서 스커트-벨트 클리핑 0%, 바나나 트윈테일 0%, 파이프 소매 0%, 부츠 밑창 접지 정상 확인 후 최종 렌더!

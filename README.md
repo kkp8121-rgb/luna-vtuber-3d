@@ -1,11 +1,36 @@
-# Luna (루나) — 3D VTuber Studio Showcase (V5 Modular VRM + VRMA Mocap & V4 Hybrid Pipeline)
+# Luna (루나) — 3D VTuber Studio Showcase (V6 Hybrid AAA Props + Modular VRM + VRMA Mocap)
 
-> **NEW — V5 Modular Clean-Topology VRM Architecture (Charakuru / lochara / Hololive Pipeline):**
-> **CC0 1.0 Quad Anime Head+Body Base (`Sendagaya_Shino.vrm`, 42 Real Facial Blendshapes + 30 Finger Bones) + Custom 2K UV Textures + Independent 3D Hair/Bomber Jacket/Sailor Collar/Bow/Boots/Headphones/Charms (`DATA_TRANSFER` T-Pose Weight Transfer) + Real Human `.vrma` Motion-Capture + 3D Verlet Spring-Bone Physics + Blender 5.3 Studio NPR**
+> **NEW — V6 Studio Hybrid Architecture (Modular Clean-Topology VRM + 384³ Neural Sculpted Hero Props + SubD Wrinkled Cloth + Cycles AO + Diffeomorphic Face Sculpt):**
+> **CC0 1.0 Quad Anime Base (`Sendagaya_Shino.vrm`, 42 Real Facial Blendshapes + 30 Finger Bones) + Diffeomorphic Luna Anime Face Morph (0% Blink Gap) + 384³ `Hunyuan3D-2mini` Sculpted Platform Sneakers & Cat-Ear Gaming Headphones (2K Multi-View OptiX Baked + Cyan LED Emission) + SubD Gravity-Draped Bomber Jacket & Open-Loop Satin Bow (2K UV Atlas + Cycles OptiX AO) + `SHRINKWRAP` Zero-Clipping Cyber Belt + 10-Ribbon Flowing S-Curve Twin-Tails + Real Human `.vrma` Mocap + 24-Bone 3D Verlet Spring Physics**
 
-## V5 최종 쇼케이스 — 모듈형 클린 토폴로지 + 실제 모션캡처 + 표정·윙크·립싱크 + 스프링본 물리
+## V6 최종 쇼케이스 — V5의 무결점 리깅·표정·모캡 위에 V4급 스컬프팅 디테일 결합
 
-단일 메시 뉴럴 SDF(V4)가 가진 근본적 한계(**90° 측면 얼굴 가면 현상, 다리 안쪽 Voronoi 회색 줄무늬·별 참 융합, 팔 거상 시 겨드랑이 경계, 표정/손가락 부재**)를 완전히 돌파하기 위해, **파츠별 완전 분리 모듈형 VRM + 실제 모션캡처(`.vrma`) 아키텍처**로 처음부터 전면 재설계했습니다.
+V5에서 해결한 **측면 가면 0% · 다리 안쪽 결함 0% · 겨드랑이 구멍 0% · 실제 42종 표정/윙크/립싱크 · 30 손가락 본 · 실제 `.vrma` 모션캡처** 구조는 100% 유지하면서, V5의 아쉬움이었던 원통 조합 프롭·단색 파이프 소매·바나나 트윈테일·벨트 Z-fighting을 전면 재설계해 상업 게임/홀로라이브 급으로 끌어올린 완성판입니다.
+
+| V6 8.0s VTuber Idol Showcase (240f @ 30fps, Mocap + Face + Physics) | V6 6.0s 360° Live Animated Turnaround (180f @ 30fps) |
+| :---: | :---: |
+| ![V6 Showcase GIF](renders/luna_v6_vtuber_showcase.gif) | ![V6 Turntable GIF](renders/luna_v6_turntable_360.gif) |
+| [V6 MP4 원본 (1024×1024, 3.21 MB)](renders/luna_v6_vtuber_showcase.mp4) | [V6 MP4 원본 (1024×1024, 2.31 MB)](renders/luna_v6_turntable_360.mp4) |
+
+![V6 Ruthless 8-Panel Motion Audit](renders/00_v6_ruthless_8panel_audit.png)
+
+### V6 히어로 프롭(384³ 독립 스컬프트 + 2K OptiX 멀티뷰 베이킹) & 90° 측면 1024p 무결점 검증
+
+| 384³ Platform Sneaker (2K + LED) | 384³ Cat-Ear Headphones (2K + LED) | V6 90° Left Profile (Live Motion) | V6 90° Right Profile (Live Motion) |
+| :---: | :---: | :---: | :---: |
+| ![Boot](renders/v6_hero_boot_preview.png) | ![Headphones](renders/v6_hero_headphones_preview.png) | ![SideL](renders/v6_frame_side90_left.png) | ![SideR](renders/v6_frame_side90_right.png) |
+
+- **384³ 독립 뉴럴 히어로 프롭 (`v6_gen_hero_props.py`, `v6_prep_and_bake_props.py`):** 로컬 `Hunyuan3D-2mini` FP16(4GB VRAM)으로 스니커즈와 고양이귀 헤드폰을 개별 384³ 스컬프트 → `xatlas` UV-심 보존 부유 조각 제거 + 용접 외향 법선 보정(`fix_split_uv_island_normals`) + 외곽 flood-fill 3D 정점 정합 + 3D KDTree 무결점 보간으로 2K 알베도·AO·시안 LED 에미시브 베이킹 완료(**검은 패치 0.000%**).
+- **미분동형(Diffeomorphic) 루나 얼굴 비율 스컬프트 (`v6_build_luna.py`):** 연속 3D 가우시안 변환을 `Basis`와 41개 상대 표정 셰이프키 전체에 동일 적용해 눈 크기(+13%Z/+7.5%X)·둥근 볼·갸름한 턱으로 비율을 끌어올리면서도 **`Blink=1.0` 눈꺼풀 틈새 0.000%** 보장!
+- **SubD 중력 드레이프 보머 재킷 & Open-Loop 사틴 리본 + Cycles OptiX AO:** 소매 하단 중력 처짐·팔꿈치/손목 개더 주름·3D 카고 암포켓·속이 빈 접힌 사틴 세일러 리본 + 베벨 초승달 브로치 위에 2K 일러스트 UV 아틀라스(지퍼 이빨·립 니트·골드 스냅버튼) + 실제 Cycles OptiX AO를 합성.
+- **`SHRINKWRAP` 0%-클리핑 사이버 벨트 & 후방 S-커브 10-리본 실키 트윈테일:** 플리츠 스커트에 `SHRINKWRAP(OUTSIDE_SURFACE)` + 외향 `SOLIDIFY` + 스커트 웨이트 전사로 360° Z-fighting 0% 달성, 등 뒤로 우아하게 흐르는 10-리본 S-커브 트윈테일 + 하완 콜라이더로 소매 간섭 0% 달성.
+- **V6 프로덕션 에셋:** [`assets/luna_vtuber_v6_rigged.blend`](assets/luna_vtuber_v6_rigged.blend) (16.93 MB) · [`assets/luna_vtuber_v6_rigged.glb`](assets/luna_vtuber_v6_rigged.glb) (10.89 MB, 162본 + 42 모프 타깃 + 384³ 프롭 + 8초 애니메이션 베이크) · [`renders/01_v6_static_8panel_audit.png`](renders/01_v6_static_8panel_audit.png)
+
+---
+
+## V5 아카이브 — 모듈형 클린 토폴로지 + 실제 모션캡처 + 표정·윙크·립싱크 + 스프링본 물리
+
+단일 메시 뉴럴 SDF(V4)가 가진 근본적 한계(**90° 측면 얼굴 가면 현상, 다리 안쪽 Voronoi 회색 줄무늬·별 참 융합, 팔 거상 시 겨드랑이 경계, 표정/손가락 부재**)를 완전히 돌파하기 위해, **파츠별 완전 분리 모듈형 VRM + 실제 모션캡처(`.vrma`) 아키텍처**로 처음부터 전면 재설계한 첫 마일스톤입니다.
 
 | V5 8.0s VTuber Idol Showcase (240f @ 30fps, Mocap + Face + Physics) | V5 6.0s 360° Live Animated Turnaround (180f @ 30fps) |
 | :---: | :---: |
